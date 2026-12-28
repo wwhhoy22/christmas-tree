@@ -708,20 +708,34 @@ function createMoon() {
       void main() {
         vec3 n = normalize(vNormalW);
         vec3 V = normalize(cameraPosition - vWorldPos);
-        float rim = pow(1.0 - max(dot(n, V), 0.0), 2.4);
-        vec3 L = normalize(vec3(-0.5, 0.45, 0.6));
-        float light = 0.45 + 0.55 * clamp(dot(n, L), 0.0, 1.0);
-        vec2 q = vPos.xz * 3.2 + vPos.y * 1.8;
-        float maria = fbm2(q + 5.0);
-        float fine = fbm3(vPos.xy * 11.0 + vPos.z * 5.0);
-        float crater = pow(max(fbm2(q * 2.6 + 2.0) - 0.5, 0.0), 1.6) * 1.8;
-        vec3 cool = vec3(0.44, 0.50, 0.70);
-        vec3 warm = vec3(0.96, 0.95, 0.90);
-        vec3 base = mix(cool, warm, smoothstep(0.34, 0.78, maria * 0.95 + fine * 0.20));
-        base *= 0.62 + 0.46 * light;
-        base -= vec3(0.12, 0.14, 0.18) * crater * 0.8;
-        base += vec3(0.34, 0.52, 0.84) * rim * 0.9;
-        gl_FragColor = vec4(base * 0.68, 1.0);
+        float mu = clamp(dot(n, V), 0.0, 1.0);
+        float rim = pow(1.0 - mu, 3.0);
+        vec3 sn = normalize(vPos);
+        vec3 L = normalize(vec3(-0.48, 0.42, 0.62));
+        float ndl = dot(n, L);
+        float day = smoothstep(-0.10, 0.52, ndl);
+
+        // Tri-planar noise blended on the sphere gives organic maria instead
+        // of directional stripes, with no UV seam as the moon turns.
+        float m1 = fbm2(sn.xy * 1.6 + 4.0);
+        float m2 = fbm2(sn.yz * 1.6 + 13.0);
+        float m3 = fbm2(sn.zx * 1.6 + 27.0);
+        float maria = (m1 + m2 + m3) / 3.0;
+        float broad = fbm2(sn.xy * 0.8 + 9.0 + sn.z);
+        float fine = fbm3(sn.xy * 6.0 + sn.zx * 2.0 + 2.0);
+        float crater = pow(max(fbm2(sn.yz * 3.6 + sn.x * 1.5 + 8.0) - 0.56, 0.0), 1.8) * 2.0;
+
+        vec3 cool = vec3(0.36, 0.45, 0.64);
+        vec3 warm = vec3(0.93, 0.92, 0.88);
+        vec3 base = mix(cool, warm, smoothstep(0.41, 0.62, maria + (broad - 0.5) * 0.16 + fine * 0.06));
+        base *= 0.44 + 0.64 * day;
+        base *= 0.86 + 0.14 * sqrt(mu);
+        base -= vec3(0.10, 0.12, 0.17) * crater * 0.6 * (0.35 + 0.65 * day);
+        vec3 earth = vec3(0.30, 0.48, 0.82);
+        base += earth * rim * 0.42;
+        base += earth * (1.0 - day) * 0.035;
+        base += warm * pow(max(ndl, 0.0), 8.0) * 0.06;
+        gl_FragColor = vec4(base * 0.86, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -739,10 +753,12 @@ function createRingedPlanet() {
     uniforms: {},
     vertexShader: /* glsl */ `
       varying vec2 vUv;
+      varying vec3 vLocal;
       varying vec3 vNormalW;
       varying vec3 vWorldPos;
       void main() {
         vUv = uv;
+        vLocal = position;
         vNormalW = normalize(mat3(modelMatrix) * normal);
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorldPos = wp.xyz;
@@ -751,36 +767,43 @@ function createRingedPlanet() {
     `,
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
+      varying vec3 vLocal;
       varying vec3 vNormalW;
       varying vec3 vWorldPos;
       ${GLSL_NOISE2}
       void main() {
         float lat = vUv.y;
-        float swirl = fbm2(vec2(vUv.x * 5.0 + sin(lat * 8.0) * 0.35, lat * 6.0 + 2.0));
-        float warp = sin(lat * 10.0 + swirl * 2.4 + sin(vUv.x * 6.28318 * 2.0) * 0.25);
-        float bands = 0.5 + 0.5 * sin(lat * 58.0 + warp * 2.0 + swirl * 1.8);
-        float fine = 0.5 + 0.5 * sin(lat * 132.0 + swirl * 5.0);
-        float wide = 0.5 + 0.5 * sin(lat * 21.0 + 3.0 + swirl * 2.0);
+        vec3 sn = normalize(vLocal);
+        float flow = fbm2(vec2(sn.x * 2.4 + sn.z * 1.3, sn.y * 4.2 + 1.7));
+        float swirl = fbm2(vec2(sn.z * 2.2 - sn.x * 1.0, sn.y * 3.0 + 6.4));
+        float warp = sin(lat * 34.0 + flow * 2.6 + sin(vUv.x * 6.28318 * 3.0 + lat * 9.0) * 0.35);
+        float bands = 0.5 + 0.5 * warp;
+        float fine = 0.5 + 0.5 * sin(lat * 74.0 + flow * 3.5);
+        float wide = 0.5 + 0.5 * sin(lat * 15.0 + swirl * 2.2 + 0.6);
+        float polar = smoothstep(0.60, 0.98, abs(lat - 0.5) * 2.0);
 
-        vec3 ca = vec3(0.035, 0.16, 0.22);
-        vec3 cb = vec3(0.74, 0.58, 0.39);
-        vec3 cc = vec3(0.24, 0.17, 0.44);
-        vec3 cd = vec3(0.84, 0.44, 0.29);
-        vec3 col = mix(ca, cb, smoothstep(0.22, 0.8, bands));
-        col = mix(col, cc, smoothstep(0.52, 0.9, wide) * 0.65);
-        col = mix(col, cd, smoothstep(0.55, 0.86, swirl) * 0.42);
-        col *= 0.82 + 0.3 * fine;
+        vec3 cCyan = vec3(0.10, 0.34, 0.44);
+        vec3 cTeal = vec3(0.16, 0.48, 0.54);
+        vec3 cCream = vec3(0.90, 0.77, 0.56);
+        vec3 cPeach = vec3(0.96, 0.60, 0.40);
+        vec3 cViolet = vec3(0.38, 0.32, 0.64);
+        vec3 col = mix(cCyan, cCream, smoothstep(0.22, 0.78, bands));
+        col = mix(col, cPeach, smoothstep(0.55, 0.9, wide) * 0.52);
+        col = mix(col, cTeal, smoothstep(0.34, 0.68, fbm2(vec2(sn.x * 3.0 + sn.z * 2.0, sn.y * 6.0 + 2.0))) * 0.22);
+        col = mix(col, cViolet, polar * 0.5);
+        col *= 0.88 + 0.18 * fine;
 
         vec3 n = normalize(vNormalW);
-        vec3 L = normalize(vec3(-0.55, 0.35, 0.55));
-        float diff = clamp(dot(n, L), 0.0, 1.0);
-        float term = smoothstep(0.0, 0.28, diff);
-        col *= 0.16 + 0.98 * diff;
+        vec3 L = normalize(vec3(-0.55, 0.32, 0.58));
+        float ndl = dot(n, L);
+        float day = smoothstep(-0.10, 0.58, ndl);
+        col *= 0.15 + 0.95 * day;
+        col += cPeach * pow(max(ndl, 0.0), 4.0) * 0.10;
         vec3 V = normalize(cameraPosition - vWorldPos);
-        float limb = pow(1.0 - max(dot(n, V), 0.0), 3.0);
-        col += vec3(0.20, 0.46, 0.70) * limb * 0.8;
-        col += vec3(0.55, 0.37, 0.22) * pow(limb, 2.0) * term * 0.35;
-        gl_FragColor = vec4(col * 0.95, 1.0);
+        float limb = pow(1.0 - max(dot(n, V), 0.0), 2.6);
+        col += vec3(0.36, 0.62, 0.92) * limb * 0.55;
+        col += vec3(0.95, 0.72, 0.42) * pow(limb, 2.2) * day * 0.22;
+        gl_FragColor = vec4(col * 0.92, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -794,7 +817,7 @@ function createRingedPlanet() {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       uniforms: {
         uInner: { value: inner },
         uOuter: { value: outer },
@@ -817,34 +840,35 @@ function createRingedPlanet() {
         void main() {
           float rad = length(vLocal.xy);
           float t = clamp((rad - uInner) / (uOuter - uInner), 0.0, 1.0);
-          float edgeFade = smoothstep(0.0, 0.05, t) * smoothstep(1.0, 0.84, t);
+          float edgeFade = smoothstep(0.0, 0.08, t) * smoothstep(1.0, 0.78, t);
           float ang = atan(vLocal.y, vLocal.x);
-          float grains = fbm2(vec2(t * 34.0, ang * 1.6 + 3.0));
-          float fine = 0.5 + 0.5 * sin(t * 260.0 + grains * 6.0);
-          float gaps = smoothstep(0.3, 0.56, fbm2(vec2(t * 9.0 + 5.0, 1.3)));
-          float band = (0.2 + 0.8 * grains) * (0.55 + 0.35 * fine) * gaps;
-          vec3 iceCol = vec3(0.46, 0.76, 1.0);
-          vec3 goldCol = vec3(1.0, 0.78, 0.52);
-          vec3 col = mix(iceCol, goldCol, smoothstep(0.15, 0.85, t + 0.15 * sin(ang * 2.0)));
+          float grains = fbm2(vec2(t * 12.0, ang * 0.9 + 2.0));
+          float b1 = 0.5 + 0.5 * sin(t * 46.0 + 0.8 * sin(ang * 2.0));
+          float b2 = 0.5 + 0.5 * sin(t * 118.0 + 2.1);
+          float gaps = smoothstep(0.28, 0.62, fbm2(vec2(t * 5.5 + 4.0, 1.3)));
+          float band = (0.35 + 0.65 * b1) * (0.65 + 0.35 * b2) * (0.55 + 0.45 * grains) * (0.35 + 0.65 * gaps);
+          vec3 iceCol = vec3(0.55, 0.82, 1.0);
+          vec3 goldCol = vec3(1.0, 0.84, 0.62);
+          vec3 col = mix(goldCol, iceCol, smoothstep(0.18, 0.86, t + 0.12 * sin(ang * 2.0)));
           float alpha = edgeFade * (0.10 + 0.55 * band) * uOpacity;
-          gl_FragColor = vec4(col * (0.85 + 0.9 * band), alpha);
+          gl_FragColor = vec4(col * (0.85 + 0.35 * band), alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
       `,
     });
 
-  const ringA = new THREE.Mesh(new THREE.RingGeometry(11.0, 20.2, 144, 3), makeRingMat(11.0, 20.2, 0.9));
+  const ringA = new THREE.Mesh(new THREE.RingGeometry(11.0, 20.2, 144, 3), makeRingMat(11.0, 20.2, 0.82));
   ringA.rotation.x = -Math.PI / 2;
-  const ringB = new THREE.Mesh(new THREE.RingGeometry(21.0, 22.9, 144, 1), makeRingMat(21.0, 22.9, 0.55));
+  const ringB = new THREE.Mesh(new THREE.RingGeometry(21.0, 22.9, 144, 1), makeRingMat(21.0, 22.9, 0.48));
   ringB.rotation.x = -Math.PI / 2;
   group.add(ringA, ringB);
 
   const haloMat = new THREE.SpriteMaterial({
     map: makeGlowTexture(),
-    color: 0x8fc6ff,
+    color: 0x9fd0ff,
     transparent: true,
-    opacity: 0.2,
+    opacity: 0.16,
     depthWrite: false,
     depthTest: true,
     blending: THREE.AdditiveBlending,
@@ -855,8 +879,8 @@ function createRingedPlanet() {
   group.add(halo);
 
   const halo2Mat = haloMat.clone();
-  halo2Mat.color = new THREE.Color(0x7f6cff);
-  halo2Mat.opacity = 0.09;
+  halo2Mat.color = new THREE.Color(0x7a6cff);
+  halo2Mat.opacity = 0.07;
   const halo2 = new THREE.Sprite(halo2Mat);
   halo2.scale.set(82, 82, 1);
   group.add(halo2);
@@ -1031,51 +1055,70 @@ const LAKE_FRAG = /* glsl */ `
     vec3 V = normalize(cameraPosition - vWorldPos);
     float h = max(V.y, 0.0);
 
-    // Slow glassy waves on the ice-rimmed lake.
-    vec2 rp = p * 0.5;
+    // Slow liquid wobble over the frozen lake; two extra octaves keep the
+    // reflection from reading as a hard, flat mirror.
+    vec2 rp = p * 0.42;
     vec2 grad = vec2(
-      noise2(rp + vec2(t * 0.035, 1.3)) - noise2(rp + vec2(-t * 0.035, 7.1)),
-      noise2(rp * 1.13 + vec2(3.7, t * 0.03)) - noise2(rp * 1.13 + vec2(9.2, -t * 0.03))
+      noise2(rp + vec2(t * 0.03, 1.3)) - noise2(rp + vec2(-t * 0.03, 7.1)),
+      noise2(rp * 1.13 + vec2(3.7, t * 0.026)) - noise2(rp * 1.13 + vec2(9.2, -t * 0.026))
     );
-    grad += 0.45 * vec2(
-      noise2(p * 1.35 + vec2(t * 0.075, 0.0)) - 0.5,
-      noise2(p * 1.35 + vec2(2.0, t * 0.065)) - 0.5
+    grad += 0.55 * vec2(
+      noise2(p * 1.15 + vec2(t * 0.06, 0.0)) - 0.5,
+      noise2(p * 1.15 + vec2(2.0, t * 0.052)) - 0.5
+    );
+    grad += 0.25 * vec2(
+      noise2(p * 2.6 + vec2(t * 0.1, 4.0)) - 0.5,
+      noise2(p * 2.6 + vec2(8.0, -t * 0.09)) - 0.5
     );
 
-    // Expanding soft pulse rings.
-    float ph1 = r * 0.9 - t * 1.08;
-    float ring1 = pow(max(sin(ph1), 0.0), 30.0) * exp(-r * 0.095);
-    float ph2 = r * 0.58 - t * 0.66;
-    float ring2 = pow(max(sin(ph2 + 1.9), 0.0), 46.0) * exp(-r * 0.06);
+    // Broad, soft pulse waves (faint, no hard ripple rings).
+    float ph1 = r * 0.62 - t * 0.72;
+    float ring1 = pow(max(sin(ph1), 0.0), 14.0) * exp(-r * 0.085);
+    float ph2 = r * 0.4 - t * 0.48;
+    float ring2 = pow(max(sin(ph2 + 1.9), 0.0), 22.0) * exp(-r * 0.05);
 
-    // Mirror reflection (the lake is hidden while the mirrored scene renders).
+    // Mirror reflection: 3-tap soft blur + wobble so the ice stays glassy but
+    // not acrylic-hard.
     vec2 uv = gl_FragCoord.xy / uRes;
     uv.y = 1.0 - uv.y;
-    vec2 wobble = grad * vec2(0.0055, 0.017) * (0.3 + smoothstep(0.0, 0.55, h) * 1.3);
-    vec2 uvr = clamp(uv + wobble, vec2(0.002), vec2(0.998));
-    vec3 refl = texture2D(uReflection, uvr).rgb;
+    float wob = 0.28 + smoothstep(0.0, 0.55, h) * 1.3;
+    vec2 w1 = grad * vec2(0.006, 0.020) * wob;
+    vec2 w2 = grad * vec2(0.010, 0.030) * wob + vec2(0.0024, 0.0032);
+    vec2 w3 = grad * vec2(0.004, 0.013) * wob - vec2(0.0018, 0.0022);
+    vec3 refl = texture2D(uReflection, clamp(uv + w1, vec2(0.002), vec2(0.998))).rgb * 0.5
+              + texture2D(uReflection, clamp(uv + w2, vec2(0.002), vec2(0.998))).rgb * 0.25
+              + texture2D(uReflection, clamp(uv + w3, vec2(0.002), vec2(0.998))).rgb * 0.25;
 
-    // Base dark-ice colour.
-    float nLow = fbm2(p * 0.11 + 3.7);
-    float nMid = fbm2(p * 0.42 + 11.0);
-    vec3 ice = mix(vec3(0.003, 0.009, 0.020), vec3(0.010, 0.030, 0.048), nLow);
-    ice += vec3(0.018, 0.042, 0.055) * smoothstep(0.55, 0.9, nMid) * 0.32;
+    // Base deep-ice colour, softly mottled.
+    float nLow = fbm2(p * 0.1 + 3.7);
+    float nMid = fbm2(p * 0.36 + 11.0);
+    float nBroad = fbm2(p * 0.055 + 0.6);
+    vec3 ice = mix(vec3(0.004, 0.011, 0.023), vec3(0.012, 0.034, 0.055), nLow);
+    ice += vec3(0.016, 0.038, 0.055) * smoothstep(0.35, 0.85, nMid) * 0.42;
+    ice += vec3(0.02, 0.035, 0.06) * smoothstep(0.45, 0.85, nBroad) * 0.25;
 
-    // Fractured ice plates.
-    float plateMask = smoothstep(0.34, 0.74, fbm2(p * 0.085 + 5.0));
+    // Fractured plates: very soft, broken frost seams instead of hard cracks.
+    float plateMask = smoothstep(0.32, 0.72, fbm2(p * 0.08 + 5.0));
+    float seamBreak = smoothstep(0.28, 0.68, fbm2(p * 0.075 + vec2(17.0, 4.0)));
     float eA = voronoiEdge(p * 0.31 + vec2(4.0, 1.0));
     float eB = voronoiEdge(p * 0.69 + vec2(1.3, 8.0));
     float eC = voronoiEdge(p * 1.55 + vec2(7.7, 2.2));
-    float crackA = smoothstep(0.085, 0.012, eA) * plateMask;
-    float crackB = smoothstep(0.06, 0.008, eB) * (0.3 + 0.7 * plateMask);
-    float crackC = smoothstep(0.05, 0.007, eC) * 0.45 * plateMask;
-    float crackFade = smoothstep(96.0, 22.0, r);
-    vec3 crackCol = vec3(0.26, 0.53, 0.72) * (crackA * 0.34 + crackB * 0.16 + crackC * 0.08) * crackFade;
+    float lineA = smoothstep(0.055, 0.006, eA) * (0.35 + 0.65 * plateMask);
+    float haloA = smoothstep(0.17, 0.0, eA) * (0.4 + 0.6 * plateMask);
+    float lineB = smoothstep(0.04, 0.006, eB) * 0.55;
+    float haloB = smoothstep(0.13, 0.0, eB) * 0.5;
+    float lineC = smoothstep(0.035, 0.006, eC) * 0.25;
+    float crackFade = smoothstep(92.0, 20.0, r);
+    vec3 crackCol = vec3(0.22, 0.46, 0.65) * (
+      (lineA * 0.09 + lineB * 0.045 + lineC * 0.02) * (0.35 + 0.65 * seamBreak) +
+      (haloA * 0.055 + haloB * 0.03) * (0.25 + 0.75 * seamBreak)
+    ) * crackFade;
     // Soft frost bloom inside plates.
-    float frost = smoothstep(0.62, 0.86, fbm2(p * 0.33 + 21.0 + nLow * 1.4)) * 0.12 * crackFade;
-    crackCol += vec3(0.16, 0.28, 0.38) * frost;
+    float frost = smoothstep(0.55, 0.88, fbm2(p * 0.30 + 21.0 + nLow * 1.2)) * 0.085 * crackFade;
+    crackCol += vec3(0.15, 0.27, 0.37) * frost;
 
-    // Pale cyan hexagonal star lattice silk-screened onto the ice.
+    // Faint hexagonal frost bloom near the tree — kept soft, more like light
+    // diffusing through ice than an etched lattice.
     vec2 hp = p * 0.62;
     vec2 rr = vec2(1.0, 1.7320508);
     vec2 hh = rr * 0.5;
@@ -1084,41 +1127,46 @@ const LAKE_FRAG = /* glsl */ `
     vec2 gv = dot(ha, ha) < dot(hb, hb) ? ha : hb;
     vec2 agv = abs(gv);
     float hd = max(dot(agv, vec2(0.5, 0.8660254)), agv.x);
-    float hexEdge = smoothstep(0.466, 0.496, hd);
-    float hexCore = smoothstep(0.11, 0.0, length(gv));
-    float hexFade = smoothstep(13.0, 4.2, r) * smoothstep(2.06, 2.9, r);
-    float hexPulse = 0.55 + 0.45 * sin(r * 0.9 - t * 1.05);
-    vec3 hexCol = vec3(0.28, 0.80, 0.92) * (
-      hexEdge * (0.05 + 0.24 * hexFade) * hexPulse +
-      hexCore * hexFade * 0.48 +
-      // small inner diamond in every cell
-      smoothstep(0.05, 0.0, abs(agv.x - agv.y) + 0.03) * (1.0 - smoothstep(0.22, 0.42, max(agv.x, agv.y))) * hexFade * 0.11
+    float hexEdge = smoothstep(0.472, 0.497, hd);
+    float hexCore = smoothstep(0.13, 0.0, length(gv));
+    float hexFade = smoothstep(12.0, 4.6, r) * smoothstep(2.06, 3.0, r);
+    float hexPulse = 0.6 + 0.4 * sin(r * 0.8 - t * 0.85);
+    vec3 hexCol = vec3(0.30, 0.76, 0.90) * (
+      hexEdge * (0.025 + 0.075 * hexFade) * hexPulse +
+      hexCore * hexFade * 0.30 +
+      // faint inner glint in every cell
+      smoothstep(0.06, 0.0, abs(agv.x - agv.y) + 0.03) * (1.0 - smoothstep(0.20, 0.40, max(agv.x, agv.y))) * hexFade * 0.045
     );
 
-    // Glow sinking into the ice around the tree base.
-    float glowWarm = exp(-r * 0.52);
-    float glowCool = exp(-r * 0.27);
-    vec3 glow = vec3(1.0, 0.67, 0.37) * glowWarm * 0.14 + vec3(0.09, 0.40, 0.40) * glowCool * 0.18;
+    // Warm glow sinking into the ice around the tree base.
+    float glowWarm = exp(-r * 0.5);
+    float glowCool = exp(-r * 0.25);
+    vec3 glow = vec3(1.0, 0.66, 0.36) * glowWarm * 0.13 + vec3(0.09, 0.38, 0.40) * glowCool * 0.16;
 
-    vec3 ringCol = vec3(0.42, 0.90, 1.0) * (ring1 * 0.40 + ring2 * 0.24);
-    ringCol += vec3(1.0, 0.82, 0.58) * ring1 * hexFade * 0.16;
+    vec3 ringCol = vec3(0.40, 0.86, 1.0) * (ring1 * 0.26 + ring2 * 0.15);
+    ringCol += vec3(1.0, 0.82, 0.58) * ring1 * hexFade * 0.10;
 
     float F = 0.045 + 0.955 * pow(1.0 - h, 5.0);
-    float reflStrength = mix(0.20, 0.46, F);
-    float rw = pow(max(sin(ph1), 0.0), 30.0);
-    reflStrength += rw * 0.10 * exp(-r * 0.11);
+    float reflStrength = mix(0.22, 0.48, F);
+    float rw = pow(max(sin(ph1), 0.0), 14.0);
+    reflStrength += rw * 0.07 * exp(-r * 0.1);
 
     vec3 col = ice + refl * reflStrength + crackCol + hexCol + glow + ringCol;
 
-    // Sparse wave-glint sparkles from the moon.
-    float glint = pow(max(noise2(p * 1.9 + vec2(t * 0.22, 3.0)) - 0.7, 0.0), 2.0) * 4.2;
-    col += vec3(0.52, 0.70, 1.0) * glint * 0.16 * smoothstep(88.0, 18.0, r);
+    // Soft mist drifting over the ice; hides the far edge and breaks up the
+    // mirror-like surface.
+    float mist = smoothstep(0.42, 0.86, fbm2(p * 0.12 + vec2(t * 0.012, -t * 0.008))) * smoothstep(118.0, 24.0, r);
+    col = mix(col, vec3(0.050, 0.085, 0.125), mist * 0.22);
+
+    // Sparse wave-glint sparkles from the moon, softened.
+    float glint = pow(max(noise2(p * 1.7 + vec2(t * 0.18, 3.0)) - 0.72, 0.0), 2.0) * 3.6;
+    col += vec3(0.52, 0.70, 1.0) * glint * 0.11 * smoothstep(88.0, 18.0, r);
 
     // Add wish shimmer.
-    col += vec3(0.35, 0.42, 0.55) * uWish * 0.05 * hexFade * hexPulse;
+    col += vec3(0.35, 0.42, 0.55) * uWish * 0.04 * hexFade * hexPulse;
 
     // Atmospheric fade into the mountains.
-    float fogF = smoothstep(50.0, 126.0, r);
+    float fogF = smoothstep(44.0, 122.0, r);
     col = mix(col, vec3(0.010, 0.030, 0.048), fogF);
 
     gl_FragColor = vec4(col, 1.0);
@@ -1176,9 +1224,9 @@ export function buildEnvironment(renderer, scene, U) {
   scene.add(moon);
   const moonHaloMat = new THREE.SpriteMaterial({
     map: makeGlowTexture(),
-    color: 0xa9cfff,
+    color: 0xbfe0ff,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.34,
     depthWrite: false,
     depthTest: true,
     blending: THREE.AdditiveBlending,
@@ -1187,7 +1235,7 @@ export function buildEnvironment(renderer, scene, U) {
   moonHalo.scale.set(42, 42, 1);
   scene.add(moonHalo);
   const moonHalo2Mat = moonHaloMat.clone();
-  moonHalo2Mat.opacity = 0.10;
+  moonHalo2Mat.opacity = 0.085;
   moonHalo2Mat.color = new THREE.Color(0x6da8ff);
   const moonHalo2 = new THREE.Sprite(moonHalo2Mat);
   moonHalo2.scale.set(84, 84, 1);
