@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <style>
+    .bg { fill: #071426 }
+    .aur1 { fill: none; stroke: #39f0b8; stroke-width: 1.25; stroke-linecap: round; opacity: 0.85 }
+    .aur2 { fill: none; stroke: #6d8cff; stroke-width: 1.05; stroke-linecap: round; opacity: 0.6 }
+    .trunk { fill: #1b2c3d }
+    .tree { fill: #143b34; stroke: #6ff2c8; stroke-width: 0.75; stroke-linejoin: round }
+    .d1 { fill: #56f0b4 }
+    .d2 { fill: #9df6ff }
+    .d3 { fill: #ffd58a }
+    .d4 { fill: #ffa9c4 }
+    .star { fill: #ffe2a2 }
+    .core { fill: #ffffff; opacity: 0.85 }
+    .tab .bg, .tab .aur1, .tab .aur2, .tab .d1, .tab .d2, .tab .d3, .tab .d4, .tab .core { display: none }
+    .tab .trunk { display: none }
+    .tab .tree { fill: none; stroke: #000; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
+    .tab .star { display: none }
+    .tab.selected .tree { fill: #31d6a2; stroke: none }
+    .tab.selected .star { display: block; fill: #ffe2a2 }
+    .tab.selected.dark .star { fill: #ffffff }
+  </style>
+  <rect class="bg" width="24" height="24"/>
+  <path class="aur1" d="M0.8 7.4 C4.4 4.2 7.2 9.6 11 6.6 S17.2 3.8 23.2 6.9"/>
+  <path class="aur2" d="M0.6 10.6 C4.6 7.4 7.6 12.2 11.6 9.4 S17.8 7 23.4 9.8"/>
+  <path class="trunk" d="M11.05 20.1h1.9l.55 2.4h-3z"/>
+  <path class="tree" d="M12 2.7 15.1 9h-1.9l2.9 5h-2.2l3 5.5H7.1l3-5.5H7.9l2.9-5H8.9z"/>
+  <path class="star" d="M12 0.7l.62 1.62 1.73.12-1.32 1.06.41 1.68L12 4.3l-1.44.88.41-1.68L9.65 2.44l1.73-.12z"/>
+  <path class="core" d="M12 2.9l.35.9 1 .07-.76.6.24.96L12 4.95l-.83.46.24-.96-.76-.6 1-.07z"/>
+  <circle class="d3" cx="12" cy="7.6" r="0.62"/>
+  <circle class="d1" cx="10.3" cy="10.2" r="0.52"/>
+  <circle class="d2" cx="13.7" cy="10.4" r="0.52"/>
+  <circle class="d4" cx="8.9" cy="12.4" r="0.5"/>
+  <circle class="d3" cx="11.9" cy="12.6" r="0.58"/>
+  <circle class="d1" cx="14.8" cy="12.8" r="0.5"/>
+  <circle class="d2" cx="7.7" cy="15.1" r="0.48"/>
+  <circle class="d4" cx="10.4" cy="15.2" r="0.55"/>
+  <circle class="d3" cx="13.5" cy="15.4" r="0.55"/>
+  <circle class="d1" cx="16.2" cy="15.5" r="0.48"/>
+  <circle class="d1" cx="9" cy="18" r="0.5"/>
+  <circle class="d2" cx="12" cy="18.2" r="0.58"/>
+  <circle class="d4" cx="15" cy="18" r="0.5"/>
+  <circle class="d3" cx="12.1" cy="4.3" r="0.42"/>
+  <circle class="d2" cx="12.7" cy="9" r="0.38"/>
+</svg>

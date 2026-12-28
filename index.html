@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#030812" />
+<title>星夜圣诞 · AURORA NOËL</title>
+<meta name="description" content="极光、星尘与电影运镜的 3D 圣诞树 · AURORA NOËL" />
+<meta property="og:title" content="星夜圣诞 · AURORA NOËL" />
+<meta property="og:description" content="极光、星尘与电影运镜的 3D 圣诞树" />
+<meta property="og:image" content="https://wwhhoy22.github.io/christmas-tree/preview.jpg" />
+<meta property="og:image:width" content="804" />
+<meta property="og:image:height" content="1748" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://wwhhoy22.github.io/christmas-tree/" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="星夜圣诞" />
+<link rel="icon" href="./icon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+<canvas id="stage" aria-label="极光星尘 3D 圣诞树"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+<div class="grain" id="grain" aria-hidden="true"></div>
+
+<div id="ui">
+  <header class="brand" aria-label="星夜圣诞">
+    <span class="brand-wing left"></span>
+    <div class="brand-copy">
+      <h1>AURORA NOËL</h1>
+      <p>星 尘 极 光 · 2 0 2 6</p>
+    </div>
+    <span class="brand-wing right"></span>
+  </header>
+
+  <div class="intro" aria-hidden="true">
+    <div class="intro-eyebrow">A CINEMATIC WINTER SOLSTICE</div>
+    <h2>星夜礼赞</h2>
+    <div class="intro-rule"></div>
+    <p>极光为幕 · 星尘成树</p>
+  </div>
+
+  <div class="hint" id="hint">拖动画面接管视角 · 点击「许个愿」洒落星雨</div>
+
+  <nav class="dock" aria-label="视角控制">
+    <button id="btn-cinema" class="active" type="button" aria-label="播放电影运镜">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><path d="m10 8.6 5.2 3.4-5.2 3.4z"/></svg>
+      <span>电影运镜</span>
+    </button>
+    <button id="btn-free" type="button" aria-label="切换到自由视角">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z"/><path d="M3.8 12h16.4M12 3.5c2.6 2.4 4 5.2 4 8.5s-1.4 6.1-4 8.5c-2.6-2.4-4-5.2-4-8.5s1.4-6.1 4-8.5Z"/></svg>
+      <span>自由视角</span>
+    </button>
+    <button id="btn-wish" type="button" aria-label="许个愿，触发星雨">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.2 1.8 4.8 5.1.3-4 3.2 1.4 4.9L12 13.6l-4.3 2.8 1.4-4.9-4-3.2 5.1-.3z"/><path d="M18.5 16.3v3.6M16.7 18.1h3.6"/></svg>
+      <span>许个愿</span>
+    </button>
+  </nav>
+</div>
+
+<div id="loader" role="status" aria-live="polite">
+  <div class="loader-inner">
+    <div class="loader-star" aria-hidden="true">
+      <svg viewBox="0 0 64 64"><path d="M32 4 38 24 58 32 38 40 32 60 26 40 6 32 26 24Z"/></svg>
+    </div>
+    <div class="loader-title">AURORA NOËL</div>
+    <div class="loader-sub" id="loader-text">正在凝结星尘…</div>
+    <div class="loader-bar"><span id="loader-fill"></span></div>
+  </div>
+</div>
+
+<div id="fallback" hidden>
+  <div>
+    <h2>星夜暂时无法点亮</h2>
+    <p id="fallback-text">这台设备暂时不支持 WebGL2，或浏览器关闭了硬件加速。</p>
+  </div>
+</div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>
