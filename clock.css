@@ -1,0 +1,41 @@
+.clock {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: clamp(10px, 0.9vw, 11.5px);
+  letter-spacing: 0.14em;
+  color: rgba(204, 230, 255, 0.72);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+}
+.clock-zone {
+  color: rgba(246, 216, 166, 0.82);
+  letter-spacing: 0.18em;
+}
+.clock-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  align-self: center;
+  flex: 0 0 auto;
+  background: rgba(198, 230, 255, 0.55);
+  box-shadow: 0 0 6px rgba(170, 224, 255, 0.55);
+}
+.clock-time {
+  color: rgba(255, 246, 228, 0.94);
+  font-size: 1.14em;
+  letter-spacing: 0.09em;
+  font-weight: 500;
+}
+
+@media (max-width: 420px) {
+  .clock { gap: 6px; letter-spacing: 0.1em; }
+  .clock-zone { letter-spacing: 0.14em; }
+}
+
+@media (max-height: 480px) {
+  .clock { margin-top: 4px; font-size: 9.5px; }
+}
