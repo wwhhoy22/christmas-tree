@@ -152,7 +152,7 @@ async function boot() {
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.86;
+  renderer.toneMappingExposure = 0.9;
   renderer.setClearColor(0x02050c, 1);
 
   canvas.addEventListener('webglcontextlost', (e) => {

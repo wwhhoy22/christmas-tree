@@ -94,6 +94,52 @@ export function makeGlowTexture() {
   return tex;
 }
 
+export function makeFlareTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 256);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Soft core glow.
+  const core = ctx.createRadialGradient(128, 128, 0, 128, 128, 70);
+  core.addColorStop(0.0, 'rgba(255,246,228,0.95)');
+  core.addColorStop(0.18, 'rgba(255,228,186,0.55)');
+  core.addColorStop(0.5, 'rgba(255,206,150,0.12)');
+  core.addColorStop(1.0, 'rgba(255,206,150,0)');
+  ctx.fillStyle = core;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Four-point diffraction spikes, thin and tapering.
+  const spike = (angle, len, width, strength) => {
+    ctx.save();
+    ctx.translate(128, 128);
+    ctx.rotate(angle);
+    const g = ctx.createLinearGradient(-len, 0, len, 0);
+    g.addColorStop(0.0, 'rgba(255,220,180,0)');
+    g.addColorStop(0.38, 'rgba(255,232,200,' + (strength * 0.22) + ')');
+    g.addColorStop(0.5, 'rgba(255,250,240,' + strength + ')');
+    g.addColorStop(0.62, 'rgba(255,232,200,' + (strength * 0.22) + ')');
+    g.addColorStop(1.0, 'rgba(255,220,180,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-len, 0);
+    ctx.quadraticCurveTo(0, -width, len, 0);
+    ctx.quadraticCurveTo(0, width, -len, 0);
+    ctx.fill();
+    ctx.restore();
+  };
+  spike(0, 126, 3.2, 0.62);
+  spike(Math.PI / 2, 118, 3.0, 0.54);
+  spike(Math.PI / 4, 62, 1.8, 0.26);
+  spike(-Math.PI / 4, 62, 1.8, 0.26);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function makeNebulaTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
@@ -333,48 +379,51 @@ function createSky(U) {
         float el = d.y;
         float az = atan(d.x, -d.z);
 
-        vec3 zen = vec3(0.0012, 0.0030, 0.016);
-        vec3 mid = vec3(0.004, 0.013, 0.042);
-        vec3 hor = vec3(0.010, 0.040, 0.070);
+        vec3 zen = vec3(0.0014, 0.0034, 0.018);
+        vec3 mid = vec3(0.005, 0.016, 0.050);
+        vec3 hor = vec3(0.012, 0.048, 0.084);
         vec3 col = mix(hor, mid, smoothstep(-0.03, 0.30, el));
         col = mix(col, zen, smoothstep(0.22, 0.84, el));
 
         // Violet band just above the horizon.
-        col += vec3(0.060, 0.024, 0.135) * exp(-max(el, 0.0) * 6.5) * (0.35 + 0.3 * sin(az * 2.2 + 1.3));
+        col += vec3(0.070, 0.028, 0.155) * exp(-max(el, 0.0) * 6.5) * (0.35 + 0.3 * sin(az * 2.2 + 1.3));
 
         // High-altitude nebula dust.
         float n1 = fbm2(vec2(az * 2.1 + 3.0, el * 3.2 + 1.0));
-        col += vec3(0.06, 0.09, 0.21) * pow(n1, 2.2) * smoothstep(0.05, 0.65, el) * 0.30;
+        col += vec3(0.055, 0.095, 0.23) * pow(n1, 2.2) * smoothstep(0.05, 0.65, el) * 0.42;
         float n2 = fbm2(vec2(az * 3.4 - 1.4, el * 5.1 + 8.0));
-        col += vec3(0.10, 0.040, 0.17) * pow(n2, 3.0) * smoothstep(0.2, 0.8, el) * 0.30;
+        col += vec3(0.12, 0.042, 0.20) * pow(n2, 3.0) * smoothstep(0.2, 0.8, el) * 0.32;
 
-        // Aurora borealis: three layered curtains with vertical ray structure.
+        // Aurora borealis: four layered curtains with vertical ray structure,
+        // from emerald low, through cyan, to a rose-violet crown.
         vec3 aurora = vec3(0.0);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
           float fi = float(i);
-          float w1 = sin(az * (1.55 + fi * 0.38) + uTime * (0.042 + fi * 0.012) + fi * 1.9);
-          float w2 = sin(az * (3.6 - fi * 0.32) - uTime * (0.075 + fi * 0.011) + fi * 3.1);
-          float h0 = 0.095 + fi * 0.07 + 0.060 * w1 + 0.032 * w2;
-          float ribbonField = fbm2(vec2(az * 1.45 + fi * 5.1 + uTime * 0.017, fi * 2.6 + 1.0));
-          float ribbon = smoothstep(0.27, 0.72, ribbonField);
-          float vert = smoothstep(h0, h0 + 0.030, el) * exp(-max(el - h0, 0.0) * (3.9 + fi * 0.6));
-          float rays = fbm2(vec2(az * 14.0 + fi * 7.0 + uTime * 0.032, el * 2.0 - uTime * 0.02));
-          rays = pow(clamp(rays * 1.28, 0.0, 1.0), 2.2);
-          float folds = 0.55 + 0.45 * sin(az * 5.5 + ribbonField * 5.0 + fi * 2.0 + uTime * 0.05);
-          float intens = vert * ribbon * (0.045 + 0.95 * rays) * (0.65 + 0.35 * folds);
+          float w1 = sin(az * (1.45 + fi * 0.36) + uTime * (0.042 + fi * 0.012) + fi * 1.9 + el * 2.4);
+          float w2 = sin(az * (3.5 - fi * 0.30) - uTime * (0.075 + fi * 0.011) + fi * 3.1);
+          float h0 = 0.078 + fi * 0.055 + 0.066 * w1 + 0.036 * w2;
+          float ribbonField = fbm2(vec2(az * 1.40 + fi * 5.1 + uTime * 0.018, fi * 2.6 + 1.0 + el * 0.8));
+          float ribbon = smoothstep(0.24, 0.72, ribbonField);
+          float vert = smoothstep(h0, h0 + 0.028, el) * exp(-max(el - h0, 0.0) * (3.6 + fi * 0.55));
+          float rays = fbm2(vec2(az * 15.0 + fi * 7.0 + uTime * 0.034, el * 2.2 - uTime * 0.022));
+          rays = pow(clamp(rays * 1.30, 0.0, 1.0), 2.0);
+          float folds = 0.50 + 0.50 * sin(az * 5.7 + ribbonField * 5.4 + fi * 2.0 + uTime * 0.055);
+          float intens = vert * mix(0.62, 1.0, ribbon) * (0.05 + 1.02 * rays) * (0.58 + 0.42 * folds);
 
-          vec3 cLow = vec3(0.03, 0.88, 0.44);
-          vec3 cMid = vec3(0.03, 0.52, 1.0);
-          vec3 cTop = vec3(0.38, 0.16, 0.95);
-          vec3 c = mix(cLow, cMid, smoothstep(h0, h0 + 0.095, el));
-          c = mix(c, cTop, smoothstep(h0 + 0.10, h0 + 0.34, el));
-          aurora += c * intens * (1.0 - fi * 0.22);
+          vec3 cLow = vec3(0.03, 0.95, 0.50);
+          vec3 cMid = vec3(0.04, 0.54, 1.0);
+          vec3 cTop = vec3(0.28, 0.21, 0.96);
+          vec3 cRose = vec3(1.0, 0.31, 0.62);
+          vec3 c = mix(cLow, cMid, smoothstep(h0, h0 + 0.085, el));
+          c = mix(c, cTop, smoothstep(h0 + 0.09, h0 + 0.30, el));
+          c = mix(c, cRose, smoothstep(h0 + 0.25, h0 + 0.54, el) * (0.10 + 0.15 * fi));
+          aurora += c * intens * (1.0 - fi * 0.2);
         }
-        col += aurora * 0.58;
+        col += aurora * 0.64;
 
         // Horizon glow.
-        col += vec3(0.022, 0.095, 0.110) * exp(-max(el, 0.0) * 11.0);
-        col += vec3(0.012, 0.050, 0.040) * exp(-abs(el) * 22.0);
+        col += vec3(0.024, 0.105, 0.125) * exp(-max(el, 0.0) * 11.0);
+        col += vec3(0.014, 0.056, 0.046) * exp(-abs(el) * 22.0);
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -479,6 +528,160 @@ function createStars(U, rng) {
   makeLayer(900, 182, 1.1, 2.8, 1.0);
   makeLayer(1500, 192, 0.65, 1.6, 0.85);
   return group;
+}
+
+function createMeteors(U, rng) {
+  const COUNT = 13;
+  const verts = COUNT * 2;
+  const pos = new Float32Array(verts * 3);
+  const dir = new Float32Array(verts * 3);
+  const col = new Float32Array(verts * 3);
+  const tAttr = new Float32Array(verts);
+  const params = new Float32Array(verts * 4); // travel distance, duration, phase, period
+  const len = new Float32Array(verts);
+  const palette = [
+    new THREE.Color('#ffe2b0').multiplyScalar(1.75),
+    new THREE.Color('#c9edff').multiplyScalar(1.75),
+    new THREE.Color('#ffffff').multiplyScalar(1.65),
+    new THREE.Color('#ffc0d2').multiplyScalar(1.65),
+  ];
+  const P = new THREE.Vector3();
+  const east = new THREE.Vector3();
+  const north = new THREE.Vector3();
+  const travel = new THREE.Vector3();
+  for (let i = 0; i < COUNT; i++) {
+    const az = rng() * TAU;
+    const el = 0.24 + rng() * 0.46;
+    const ce = Math.cos(el);
+    P.set(Math.sin(az) * ce, Math.sin(el), -Math.cos(az) * ce).multiplyScalar(198);
+    east.set(Math.cos(az), 0, Math.sin(az));
+    north.set(-Math.sin(az), 0, Math.cos(az));
+    const heading = rng() * TAU;
+    const slope = 0.4 + rng() * 0.55;
+    travel.copy(east).multiplyScalar(Math.cos(heading))
+      .addScaledVector(north, Math.sin(heading) * 0.42)
+      .normalize();
+    travel.addScaledVector(P.clone().normalize(), -slope).normalize();
+
+    const dist = 40 + rng() * 46;
+    const duration = 0.7 + rng() * 0.85;
+    const phase = rng();
+    const period = 5.5 + rng() * 6.5;
+    const streak = 9 + rng() * 10;
+    const c = palette[Math.floor(rng() * palette.length)];
+
+    for (let k = 0; k < 2; k++) {
+      const v = i * 2 + k;
+      pos[v * 3] = P.x;
+      pos[v * 3 + 1] = P.y;
+      pos[v * 3 + 2] = P.z;
+      dir[v * 3] = travel.x;
+      dir[v * 3 + 1] = travel.y;
+      dir[v * 3 + 2] = travel.z;
+      col[v * 3] = c.r;
+      col[v * 3 + 1] = c.g;
+      col[v * 3 + 2] = c.b;
+      tAttr[v] = k;
+      params[v * 4] = dist;
+      params[v * 4 + 1] = duration;
+      params[v * 4 + 2] = phase;
+      params[v * 4 + 3] = period;
+      len[v] = streak;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aDir', new THREE.BufferAttribute(dir, 3));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aT', new THREE.BufferAttribute(tAttr, 1));
+  geo.setAttribute('aParams', new THREE.BufferAttribute(params, 4));
+  geo.setAttribute('aLen', new THREE.BufferAttribute(len, 1));
+
+  const vertexShader = /* glsl */ `
+    attribute vec3 aDir;
+    attribute vec3 aColor;
+    attribute float aT;
+    attribute vec4 aParams;
+    attribute float aLen;
+    uniform float uTime;
+    uniform float uDpr;
+    varying vec3 vColor;
+    varying float vAlpha;
+    varying float vT;
+    void main() {
+      float cycle = mod(uTime + aParams.z * aParams.w, aParams.w);
+      float u = clamp(cycle / aParams.y, 0.0, 1.0);
+      float visible = 1.0 - step(aParams.y, cycle);
+      vec3 head = position + aDir * (u * aParams.x);
+      vec3 p = head - aDir * (aLen * (1.0 - aT));
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      float fade = smoothstep(0.0, 0.09, u) * (1.0 - smoothstep(0.68, 1.0, u));
+      vAlpha = visible * fade;
+      vT = aT;
+      vColor = aColor;
+      gl_PointSize = mix(0.0, 5.2, aT) * uDpr * (0.7 + 0.5 * (1.0 - u));
+    }
+  `;
+
+  const lineMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+    uniforms: { uTime: U.time, uDpr: U.dpr },
+    vertexShader,
+    fragmentShader: /* glsl */ `
+      varying vec3 vColor;
+      varying float vAlpha;
+      varying float vT;
+      void main() {
+        float a = vAlpha * mix(0.16, 1.0, vT);
+        vec3 c = vColor * (0.55 + 1.2 * vT);
+        gl_FragColor = vec4(c, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const headMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+    uniforms: { uTime: U.time, uDpr: U.dpr },
+    vertexShader,
+    fragmentShader: /* glsl */ `
+      varying vec3 vColor;
+      varying float vAlpha;
+      varying float vT;
+      void main() {
+        if (vT < 0.5) discard;
+        vec2 c = gl_PointCoord - 0.5;
+        float d = length(c) * 2.0;
+        if (d > 1.0) discard;
+        float core = exp(-d * d * 7.0);
+        float halo = exp(-d * d * 2.2) * 0.28;
+        float a = (core + halo) * vAlpha;
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(vColor * (1.0 + 1.5 * core), a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+
+  const group = new THREE.Group();
+  const lines = new THREE.LineSegments(geo, lineMat);
+  lines.frustumCulled = false;
+  lines.renderOrder = -35;
+  const heads = new THREE.Points(geo, headMat);
+  heads.frustumCulled = false;
+  heads.renderOrder = -34;
+  group.add(lines, heads);
+  return { group };
 }
 
 function createMoon() {
@@ -966,6 +1169,9 @@ export function buildEnvironment(renderer, scene, U) {
   const stars = createStars(U, rng);
   scene.add(stars);
 
+  const meteors = createMeteors(U, rng);
+  scene.add(meteors.group);
+
   const moon = createMoon();
   scene.add(moon);
   const moonHaloMat = new THREE.SpriteMaterial({
@@ -1054,6 +1260,7 @@ export function buildEnvironment(renderer, scene, U) {
   return {
     sky,
     stars,
+    meteors,
     moon,
     moonHalo,
     moonHalo2,

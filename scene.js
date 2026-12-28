@@ -4,6 +4,7 @@ import {
   mulberry32,
   gauss,
   makeGlowTexture,
+  makeFlareTexture,
   makeNebulaTexture,
   makeBrushedTexture,
   buildEnvironment,
@@ -820,7 +821,7 @@ function starShape(outer, inner) {
   return shape;
 }
 
-function createStar(glowTex) {
+function createStar(glowTex, flareTex) {
   const starGroup = new THREE.Group();
   starGroup.position.set(0, STAR_Y, 0);
 
@@ -896,7 +897,41 @@ function createStar(glowTex) {
   halo2.renderOrder = 7;
   starGroup.add(halo2);
 
-  return { starGroup, starMesh, innerStar, innerMat, halo, haloMat, halo2, halo2Mat };
+  // Thin diffraction flare: rotating 4-point star gleam around the crown.
+  const flareMat = new THREE.SpriteMaterial({
+    map: flareTex,
+    color: 0xfff0d2,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.AdditiveBlending,
+    rotation: 0.18,
+  });
+  const flare = new THREE.Sprite(flareMat);
+  flare.scale.set(6.4, 6.4, 1);
+  flare.renderOrder = 8;
+  starGroup.add(flare);
+
+  const flare2Mat = new THREE.SpriteMaterial({
+    map: flareTex,
+    color: 0x9fdcff,
+    transparent: true,
+    opacity: 0.26,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.AdditiveBlending,
+    rotation: -0.45,
+  });
+  const flare2 = new THREE.Sprite(flare2Mat);
+  flare2.scale.set(10.5, 10.5, 1);
+  flare2.renderOrder = 7;
+  starGroup.add(flare2);
+
+  return {
+    starGroup, starMesh, innerStar, innerMat, halo, haloMat, halo2, halo2Mat,
+    flare, flareMat, flare2, flare2Mat,
+  };
 }
 
 function createOrbitRings(glowTex) {
@@ -1424,6 +1459,87 @@ function createSnow(rng) {
   return points;
 }
 
+function createBokeh(rng) {
+  const COUNT = 120;
+  const pos = new Float32Array(COUNT * 3);
+  const col = new Float32Array(COUNT * 3);
+  const size = new Float32Array(COUNT);
+  const phase = new Float32Array(COUNT);
+  const drift = new Float32Array(COUNT);
+  const palette = [PAL.gold, PAL.champagne, PAL.ice, PAL.rose, PAL.white, PAL.teal];
+  for (let i = 0; i < COUNT; i++) {
+    const ang = rng() * TAU;
+    const r = 4.2 + Math.pow(rng(), 0.8) * 14.5;
+    pos[i * 3] = Math.cos(ang) * r;
+    pos[i * 3 + 1] = rng() * 13;
+    pos[i * 3 + 2] = Math.sin(ang) * r;
+    const c = palette[Math.floor(rng() * palette.length)];
+    const b = 0.7 + rng() * 0.6;
+    col[i * 3] = c.r * b;
+    col[i * 3 + 1] = c.g * b;
+    col[i * 3 + 2] = c.b * b;
+    size[i] = 0.3 + Math.pow(rng(), 1.6) * 0.85;
+    phase[i] = rng();
+    drift[i] = rng();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  geo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+  geo.setAttribute('aDrift', new THREE.BufferAttribute(drift, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uWish: { value: 0 }, uViewport: { value: 800 } },
+    vertexShader: /* glsl */ `
+      attribute vec3 aColor;
+      attribute float aSize;
+      attribute float aPhase;
+      attribute float aDrift;
+      uniform float uTime;
+      uniform float uWish;
+      uniform float uViewport;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        float ang = atan(position.z, position.x) + uTime * (0.022 + aDrift * 0.04);
+        float rad = length(position.xz) + sin(uTime * 0.19 + aPhase * 6.28318) * 0.7;
+        float y = mod(position.y + uTime * (0.1 + aDrift * 0.2), 13.0);
+        vec3 p = vec3(cos(ang) * rad, y, sin(ang) * rad);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float tw = 0.55 + 0.45 * sin(uTime * 0.7 + aPhase * 23.0);
+        float fade = smoothstep(0.0, 2.0, y) * (1.0 - smoothstep(10.5, 13.0, y));
+        vColor = aColor * (0.9 + 0.5 * tw) * (1.0 + uWish * 0.5);
+        vAlpha = (0.028 + 0.05 * tw) * fade * (1.0 + uWish * 0.5);
+        gl_PointSize = aSize * (0.85 + 0.3 * tw) * uViewport * projectionMatrix[1][1] * 0.5 / max(-mv.z, 0.1);
+        gl_PointSize = clamp(gl_PointSize, 4.0, 150.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vec2 c = gl_PointCoord - 0.5;
+        float d = length(c) * 2.0;
+        if (d > 1.0) discard;
+        float a = exp(-d * d * 2.4) * (1.0 - smoothstep(0.72, 1.0, d)) * vAlpha;
+        if (a < 0.002) discard;
+        gl_FragColor = vec4(vColor * 0.9, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.renderOrder = 4;
+  return points;
+}
+
 function createWishBurst(rng) {
   const COUNT = 900;
   const pos = new Float32Array(COUNT * 3);
@@ -1540,6 +1656,7 @@ export function createWorld(renderer) {
   const env = buildEnvironment(renderer, scene, U);
   const rng = mulberry32(0x5eedc0de);
   const glowTex = makeGlowTexture();
+  const flareTex = makeFlareTexture();
   const nebulaTex = makeNebulaTexture();
   const brushedTex = makeBrushedTexture();
 
@@ -1607,7 +1724,7 @@ export function createWorld(renderer) {
   scene.add(holo.group);
 
   /* ------------------------------ Star ----------------------------------- */
-  const star = createStar(glowTex);
+  const star = createStar(glowTex, flareTex);
   scene.add(star.starGroup);
 
   const orbits = createOrbitRings(glowTex);
@@ -1646,6 +1763,12 @@ export function createWorld(renderer) {
   snow.material.uniforms.uWish = U.wish;
   snow.material.uniforms.uViewport = U.viewport;
   scene.add(snow);
+
+  const bokeh = createBokeh(rng);
+  bokeh.material.uniforms.uTime = U.time;
+  bokeh.material.uniforms.uWish = U.wish;
+  bokeh.material.uniforms.uViewport = U.viewport;
+  scene.add(bokeh);
 
   const wish = createWishBurst(rng);
   wish.uniforms.uTime = U.time;
@@ -1696,6 +1819,12 @@ export function createWorld(renderer) {
     star.halo2.scale.setScalar(7.6 + 0.45 * Math.sin(t * 1.1 + 1.0) + wishPulse * 2.8);
     star.haloMat.opacity = 0.32 + 0.07 * Math.sin(t * 1.9) + wishPulse * 0.22;
     star.halo2Mat.opacity = 0.13 + 0.035 * Math.sin(t * 1.3) + wishPulse * 0.12;
+    star.flare.scale.setScalar(6.4 + 0.5 * Math.sin(t * 1.35) + wishPulse * 2.4);
+    star.flareMat.opacity = 0.46 + 0.14 * Math.sin(t * 1.55) + wishPulse * 0.26;
+    star.flareMat.rotation = 0.18 + t * 0.045;
+    star.flare2.scale.setScalar(10.5 + 0.8 * Math.sin(t * 1.05 + 1.2) + wishPulse * 3.0);
+    star.flare2Mat.opacity = 0.2 + 0.07 * Math.sin(t * 1.2 + 0.6) + wishPulse * 0.14;
+    star.flare2Mat.rotation = -0.45 - t * 0.028;
 
     for (const r of orbits.rings) {
       r.group.position.copy(star.starGroup.position);
