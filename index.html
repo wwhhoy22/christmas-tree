@@ -19,6 +19,7 @@
 <meta name="apple-mobile-web-app-title" content="星夜圣诞" />
 <link rel="icon" href="./icon.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="./style.css" />
+<link rel="stylesheet" href="./clock.css" />
 </head>
 <body>
 <canvas id="stage" aria-label="极光星尘 3D 圣诞树"></canvas>
@@ -32,6 +33,13 @@
     <div class="brand-copy">
       <h1>AURORA NOËL</h1>
       <p>星 尘 极 光 · 2 0 2 6</p>
+      <div class="clock" id="clock">
+        <span class="clock-zone">北京时间</span>
+        <span class="clock-dot" aria-hidden="true"></span>
+        <span class="clock-date" id="clock-date">2026.12.28 周一</span>
+        <span class="clock-dot" aria-hidden="true"></span>
+        <span class="clock-time" id="clock-time">20:49:51</span>
+      </div>
     </div>
     <span class="brand-wing right"></span>
   </header>
@@ -79,6 +87,7 @@
   </div>
 </div>
 
+<script src="./clock.js"></script>
 <script type="module" src="./main.js"></script>
 </body>
 </html>
